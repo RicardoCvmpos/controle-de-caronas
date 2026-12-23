@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Testes de Aceitação — Controle de Caronas</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 24px auto; padding: 0 16px; color: #19221d; background: #f5f7f5; }
+    h1 { font-size: 20px; }
+    .test { background: #fff; border: 1px solid #dfe5e0; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+    .pass { border-left: 5px solid #1f8a5b; }
+    .fail { border-left: 5px solid #b53434; background: #fdf4f4; }
+    .status { font-weight: 700; margin-right: 6px; }
+    .detail { font-size: 13px; color: #526058; margin-top: 4px; }
+    #summary { font-weight: 700; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Testes de Aceitação (1 a 10)</h1>
+  <div id="summary">Executando...</div>
+  <div id="results"></div>
+
+  <script src="../js/utils.js"></script>
+  <script src="../js/storage.js"></script>
+  <script src="../js/calc.js"></script>
+  <script>
+    (function () {
+      var utils = window.Caronas.utils;
+      var storage = window.Caronas.storage;
+      var calc = window.Caronas.calc;
+
+      var results = [];
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg);
+      }
+
+      function runTest(num, title, fn) {
+        try {
+          var detail = fn() || 'OK';
+          results.push({ num: num, title: title, ok: true, detail: detail });
+        } catch (err) {
+          results.push({ num: num, title: title, ok: false, detail: err.message });
+        }
+      }
+
+      function baseData() {
+        var d = storage.createEmptyData();
+        d.settings.dailyRates.push({ id: 'dr1', effectiveFrom: '2026-01', amountCents: 1500 });
+        return d;
+      }
+
+      /* Teste 1 */
+      runTest(1, 'Diária R$ 15, ativa o mês todo em dez/2026, falta 10/12 e feriado 25/12 descontado: 21 dias = R$ 315,00', function () {
+        var d = baseData();
+        var p = { id: 'p1', name: 'Ana', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p);
+        d.absences['2026-12-10'] = ['p1'];
+
+        var s = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2026-12-31');
+        assert(s.usedDaysCount === 21, 'Esperado 21 dias, obtido ' + s.usedDaysCount);
+        assert(s.dueCents === 31500, 'Esperado 31500 centavos, obtido ' + s.dueCents);
+        assert(utils.formatBRL(s.dueCents) === 'R$ 315,00', 'Formatação inesperada: ' + utils.formatBRL(s.dueCents));
+        assert(s.daysOff.some(function (x) { return x.date === '2026-12-25'; }), '25/12 não apareceu como feriado descontado');
+        return s.usedDaysCount + ' dias = ' + utils.formatBRL(s.dueCents) + ' (feriado 25/12 descontado sozinho)';
+      });
+
+      /* Teste 2 */
+      runTest(2, 'Passageiro que começa em 14/12/2026, com feriado 25/12: 13 dias = R$ 195,00', function () {
+        var d = baseData();
+        var p = { id: 'p2', name: 'Bruno', notes: '', periods: [{ id: 'per1', start: '2026-12-14', end: null }] };
+        d.passengers.push(p);
+
+        var s = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2026-12-31');
+        assert(s.usedDaysCount === 13, 'Esperado 13 dias, obtido ' + s.usedDaysCount);
+        assert(s.dueCents === 19500, 'Esperado 19500 centavos, obtido ' + s.dueCents);
+        return s.usedDaysCount + ' dias = ' + utils.formatBRL(s.dueCents);
+      });
+
+      /* Teste 3 */
+      runTest(3, 'Vencimento do acerto de dezembro/2026: 08/01/2027 (desconsiderando sábado e 01/01)', function () {
+        var due = utils.getDueDateForMonth('2026-12');
+        assert(due === '2027-01-08', 'Esperado 2027-01-08, obtido ' + due);
+
+        /* Conferir também que desmarcar 01/01 no calendário NÃO muda o vencimento */
+        var d = baseData();
+        d.calendarOverrides['2027-01-01'] = { holiday: false, reason: '' };
+        var calDay = calc.getDayInfo(d, '2027-01-01');
+        assert(calDay.isWorkDay === true, 'Desmarcar feriado deveria fazer o dia contar no calendário');
+        assert(utils.getDueDateForMonth('2026-12') === '2027-01-08', 'Vencimento não deve mudar ao desmarcar feriado');
+
+        /* Conferir também Carnaval (terça 17/02/2026) e Corpus Christi (04/06/2026) */
+        assert(utils.getBankingOnlyHolidayName('2026-02-17') === 'Carnaval', 'Carnaval 2026 não calculado');
+        assert(utils.getBankingOnlyHolidayName('2026-06-04') === 'Corpus Christi', 'Corpus Christi 2026 não calculado');
+        assert(utils.getOfficialHolidayName('2026-02-17') === null, 'Carnaval NÃO deve ser feriado oficial no calendário');
+        assert(utils.getOfficialHolidayName('2026-11-20') === 'Consciência Negra', '20/11 deve ser feriado oficial');
+        assert(utils.getOfficialHolidayName('2026-04-03') === 'Sexta-feira Santa', 'Sexta-feira Santa 2026 não calculada');
+        return 'Vencimento = ' + utils.formatDateBR(due) + '; Carnaval, Corpus Christi, 20/11 e Sexta-feira Santa OK';
+      });
+
+      /* Teste 4 */
+      runTest(4, 'Marcar uma falta no calendário muda o pontinho (verde → âmbar) e recalcula o total', function () {
+        var d = baseData();
+        var p = { id: 'p1', name: 'Carla', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p);
+
+        var before = calc.getCalendarMonthData(d, '2026-12', '2026-12-31');
+        var day10Before = before.days.find(function (x) { return x.dateStr === '2026-12-10'; });
+        assert(day10Before.present.length === 1 && day10Before.absent.length === 0, 'Antes: deveria ter 1 verde e 0 âmbar');
+
+        d.absences['2026-12-10'] = ['p1'];
+        var after = calc.getCalendarMonthData(d, '2026-12', '2026-12-31');
+        var day10After = after.days.find(function (x) { return x.dateStr === '2026-12-10'; });
+        assert(day10After.present.length === 0 && day10After.absent.length === 1, 'Depois: deveria ter 0 verde e 1 âmbar');
+        assert(after.totalForecastCents === before.totalForecastCents - 1500, 'Total não reduziu em R$ 15,00');
+        return 'Antes: ' + utils.formatBRL(before.totalForecastCents) + ' → Depois: ' + utils.formatBRL(after.totalForecastCents) + ' (10/12 mudou de verde p/ âmbar)';
+      });
+
+      /* Teste 5 */
+      runTest(5, 'Pagamento parcial, adiantado e atrasado mudam status e entram nos totais pela data do pagamento', function () {
+        var d = baseData();
+        var p = { id: 'p1', name: 'Daniel', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p);
+        d.absences['2026-12-10'] = ['p1']; /* 21 dias = R$ 315 */
+
+        /* Pagamento parcial de R$ 100 em 20/12 para dez/2026 */
+        d.payments.push({ id: 'pay1', passengerId: 'p1', amountCents: 10000, date: '2026-12-20', method: 'pix', refMonth: '2026-12', notes: '' });
+        var sParcial = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2027-01-08');
+        assert(sParcial.status === 'parcial', 'No dia do vencimento (08/01), deveria ainda ser parcial, veio ' + sParcial.status);
+
+        /* Um dia depois do vencimento (09/01), atrasado ganha de parcial */
+        var sAtrasado = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2027-01-09');
+        assert(sAtrasado.status === 'atrasado', 'No dia seguinte ao vencimento (09/01), deveria ser atrasado, veio ' + sAtrasado.status);
+        assert(sAtrasado.remainingCents === 21500, 'Falta pagar deveria ser R$ 215,00');
+
+        /* Adiantamento de janeiro pago em dezembro */
+        d.payments.push({ id: 'pay2', passengerId: 'p1', amountCents: 20000, date: '2026-12-28', method: 'pix', refMonth: '2027-01', notes: 'adiantado' });
+        var cashDec = calc.getCashFlowTotals(d, '2026-12', '2026');
+        var cashJan = calc.getCashFlowTotals(d, '2027-01', '2027');
+        assert(cashDec.receivedInMonthCents === 30000, 'Recebido em dez/2026 (caixa) deveria ser R$ 300,00, obtido ' + cashDec.receivedInMonthCents);
+        assert(cashDec.receivedInMonthOtherRefCents === 20000, 'Deveria apontar R$ 200,00 de outro mês');
+        assert(cashJan.receivedInMonthCents === 0, 'Recebido em jan/2027 (caixa) deveria ser R$ 0,00');
+
+        /* Quitar restante de dez/2026 */
+        d.payments.push({ id: 'pay3', passengerId: 'p1', amountCents: 21500, date: '2027-01-05', method: 'dinheiro', refMonth: '2026-12', notes: '' });
+        var sPago = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2027-01-09');
+        assert(sPago.status === 'pago', 'Após quitar, status deveria ser pago');
+        return 'No vencimento: parcial | Dia seguinte: atrasado | Caixa dez: R$ 300,00 (R$ 200 adiantado de jan) | Após quitar: pago';
+      });
+
+      /* Teste 6 */
+      runTest(6, 'Reajustar a diária a partir de mês novo não altera total nem status dos meses anteriores', function () {
+        var d = baseData();
+        var p = { id: 'p1', name: 'Eva', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p);
+        d.absences['2026-12-10'] = ['p1'];
+        d.payments.push({ id: 'pay1', passengerId: 'p1', amountCents: 31500, date: '2027-01-05', method: 'pix', refMonth: '2026-12', notes: '' });
+
+        /* Reajuste para R$ 20 a partir de janeiro/2027 */
+        d.settings.dailyRates.push({ id: 'dr2', effectiveFrom: '2027-01', amountCents: 2000 });
+
+        var sDec = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2027-01-31');
+        var sJan = calc.getPassengerSettlementForMonth(d, p, '2027-01', '2027-01-31');
+        assert(sDec.rateCents === 1500 && sDec.dueCents === 31500 && sDec.status === 'pago', 'Dezembro foi alterado pelo reajuste!');
+        assert(sJan.rateCents === 2000, 'Janeiro deveria usar R$ 20,00');
+        return 'Dez/2026 intacto: R$ 15,00 (R$ 315,00, pago) | Jan/2027: R$ 20,00';
+      });
+
+      /* Teste 7 */
+      runTest(7, 'Pagar a mais gera crédito no mês seguinte; faltar depois de pagar também', function () {
+        var d = baseData();
+        var p = { id: 'p1', name: 'Fábio', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p); /* Dez/2026 = 22 dias úteis (descontando 25/12) = R$ 330 */
+
+        /* Pagou R$ 350 -> R$ 20 de crédito */
+        d.payments.push({ id: 'pay1', passengerId: 'p1', amountCents: 35000, date: '2026-12-20', method: 'pix', refMonth: '2026-12', notes: '' });
+        var jan1 = calc.getPassengerSettlementForMonth(d, p, '2027-01', '2026-12-31');
+        assert(jan1.creditInCents === 2000, 'Esperado crédito de R$ 20,00 em jan, obtido ' + jan1.creditInCents);
+
+        /* Depois faltou em 10/12 -> crédito sobe para R$ 35,00 */
+        d.absences['2026-12-10'] = ['p1'];
+        var jan2 = calc.getPassengerSettlementForMonth(d, p, '2027-01', '2026-12-31');
+        assert(jan2.creditInCents === 3500, 'Esperado crédito de R$ 35,00 após falta, obtido ' + jan2.creditInCents);
+        return 'Pagou a mais: R$ 20,00 de crédito → após falta em 10/12: R$ 35,00 de crédito em jan/2027';
+      });
+
+      /* Teste 8 */
+      runTest(8, 'Passageiro que sai e volta meses depois mantém histórico e conta só períodos ativos', function () {
+        var d = baseData();
+        var p = {
+          id: 'p1',
+          name: 'Gabi',
+          notes: '',
+          periods: [
+            { id: 'per1', start: '2026-09-01', end: '2026-09-30' },
+            { id: 'per2', start: '2026-12-14', end: null }
+          ]
+        };
+        d.passengers.push(p);
+
+        var sep = calc.getPassengerSettlementForMonth(d, p, '2026-09', '2026-12-31');
+        var oct = calc.getPassengerSettlementForMonth(d, p, '2026-10', '2026-12-31');
+        var dec = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2026-12-31');
+        assert(sep.usedDaysCount > 0, 'Setembro deveria manter dias do 1º período');
+        assert(oct.usedDaysCount === 0, 'Outubro não deveria contar dias');
+        assert(dec.usedDaysCount === 13, 'Dezembro deveria contar só 13 dias (14 a 31, sem 25/12)');
+        assert(calc.hasPassengerHistory(d, p, '2026-12-31') === true, 'Passageiro com múltiplos períodos deve ter histórico');
+        return 'Set: ' + sep.usedDaysCount + ' dias | Out: 0 dias | Dez: ' + dec.usedDaysCount + ' dias';
+      });
+
+      /* Teste 9 */
+      runTest(9, 'Relatório lista dias, faltas, total, crédito, vencimento e Pix; avisa parcial no mês em andamento', function () {
+        var d = baseData();
+        d.settings.pixKey = 'teste@exemplo.com';
+        var p = { id: 'p1', name: 'Helena', notes: '', periods: [{ id: 'per1', start: '2026-12-01', end: null }] };
+        d.passengers.push(p);
+        d.absences['2026-12-10'] = ['p1'];
+        d.payments.push({ id: 'pay0', passengerId: 'p1', amountCents: 3000, date: '2026-11-20', method: 'pix', refMonth: '2026-11', notes: '' });
+
+        var s = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2026-12-23');
+        var txt = calc.generateReportText(d, s, '2026-12-23');
+        assert(txt.indexOf('parcial até 23/12/2026') !== -1, 'Faltou aviso de parcial no mês em andamento');
+        assert(txt.indexOf('10/12') !== -1, 'Faltou data de falta 10/12');
+        assert(txt.indexOf('Crédito do mês anterior: -R$ 30,00') !== -1, 'Faltou crédito vindo do mês anterior');
+        assert(txt.indexOf('Vencimento: 08/01/2027') !== -1, 'Faltou vencimento 08/01/2027');
+        assert(txt.indexOf('Chave Pix: teste@exemplo.com') !== -1, 'Faltou chave Pix');
+        assert(txt.indexOf('Total até hoje:') !== -1 && txt.indexOf('Previsão do mês completo') !== -1, 'Faltou separação até hoje × previsão');
+        assert(txt.indexOf('Restante pela previsão do mês:') !== -1, 'Faltou indicar que o restante é pela previsão do mês');
+
+        /* Conferir também mês já fechado: não deve mencionar "previsão" no restante */
+        var sClosed = calc.getPassengerSettlementForMonth(d, p, '2026-12', '2026-12-31');
+        var txtClosed = calc.generateReportText(d, sClosed, '2026-12-31');
+        assert(txtClosed.indexOf('Restante a pagar:') !== -1, 'Mês fechado deveria mostrar "Restante a pagar:"');
+        assert(txtClosed.indexOf('previsão') === -1, 'Mês fechado não deveria mencionar previsão');
+        return 'Relatório em andamento e fechado OK (aviso parcial, previsão, dias, faltas, crédito, vencimento e Pix)';
+      });
+
+      /* Teste 10 */
+      runTest(10, 'Exportar backup JSON, limpar os dados e importar de volta restaura tudo', function () {
+        var d = baseData();
+        d.settings.pixKey = 'chave-teste';
+        d.passengers.push({ id: 'p1', name: 'Igor', notes: 'obs', periods: [{ id: 'per1', start: '2026-12-01', end: null }] });
+        d.absences['2026-12-10'] = ['p1'];
+        d.calendarOverrides['2026-12-24'] = { holiday: true, reason: 'Véspera' };
+        d.payments.push({ id: 'pay1', passengerId: 'p1', amountCents: 15000, date: '2026-12-15', method: 'pix', refMonth: '2026-12', notes: '' });
+
+        storage.saveData(d);
+        var exported = storage.buildBackupJSON(d);
+        storage.clearAllData();
+        var afterClear = storage.loadData();
+        assert(afterClear.passengers.length === 0 && afterClear.payments.length === 0, 'Limpar não zerou os dados');
+
+        var restored = storage.parseBackupJSON(exported.json);
+        storage.saveData(restored);
+        var loaded = storage.loadData();
+        assert(loaded.settings.pixKey === 'chave-teste', 'Pix não restaurado');
+        assert(loaded.passengers.length === 1 && loaded.passengers[0].name === 'Igor', 'Passageiro não restaurado');
+        assert(loaded.absences['2026-12-10'][0] === 'p1', 'Falta não restaurada');
+        assert(loaded.calendarOverrides['2026-12-24'].holiday === true, 'Override de calendário não restaurado');
+        assert(loaded.payments.length === 1 && loaded.payments[0].amountCents === 15000, 'Pagamento não restaurado');
+        assert(loaded.settings.lastBackupAt === exported.exportedAt, 'Data do backup não preservada');
+
+        /* Conferir também CSV do acerto */
+        var rows = calc.getMonthSettlements(loaded, '2026-12', '2026-12-31').rows;
+        var csv = storage.buildSettlementCSV(rows, '2026-12');
+        assert(csv.indexOf('Igor') !== -1 && csv.indexOf('08/01/2027') !== -1, 'CSV não contém dados esperados');
+
+        /* Deixar localStorage limpo depois do teste */
+        storage.clearAllData();
+        return 'JSON exportado, dados zerados, importação restaurou 100% (CSV também validado)';
+      });
+
+      var passed = results.filter(function (r) { return r.ok; }).length;
+      document.getElementById('summary').textContent =
+        passed + ' de ' + results.length + ' testes passaram';
+      document.getElementById('summary').setAttribute('data-passed', String(passed));
+      document.getElementById('summary').setAttribute('data-total', String(results.length));
+
+      var out = document.getElementById('results');
+      out.innerHTML = results.map(function (r) {
+        return '<div class="test ' + (r.ok ? 'pass' : 'fail') + '">' +
+          '<span class="status">' + (r.ok ? 'PASSOU' : 'FALHOU') + '</span>' +
+          '<strong>#' + r.num + ' — ' + utils.escapeHtml(r.title) + '</strong>' +
+          '<div class="detail">' + utils.escapeHtml(r.detail) + '</div>' +
+          '</div>';
+      }).join('');
+    })();
+  </script>
+</body>
+</html>

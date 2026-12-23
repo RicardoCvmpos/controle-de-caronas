@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Controle de Caronas</title>
+  <meta name="description" content="Controle simples de caronas diárias, faltas, acertos mensais e pagamentos, direto no aparelho.">
+  <meta name="theme-color" content="#1f6f52">
+
+  <!-- PWA / Android / Desktop -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png">
+
+  <!-- iOS Safari Web App -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Caronas">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <img src="./icons/icon-192.png" alt="" class="brand-icon" width="32" height="32">
+          <div>
+            <h1 class="brand-title">Controle de Caronas</h1>
+            <p class="brand-subtitle" id="header-subtitle">Calendário e acertos</p>
+          </div>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" id="btn-header-today" hidden>Hoje</button>
+      </div>
+    </header>
+
+    <!-- Navegação para desktop (oculta no celular) -->
+    <nav class="tab-nav-desktop" aria-label="Menu principal">
+      <button type="button" class="nav-btn active" data-tab="calendario">Calendário</button>
+      <button type="button" class="nav-btn" data-tab="acerto">Acerto</button>
+      <button type="button" class="nav-btn" data-tab="passageiros">Passageiros</button>
+      <button type="button" class="nav-btn" data-tab="totais">Totais</button>
+      <button type="button" class="nav-btn" data-tab="ajustes">Ajustes</button>
+    </nav>
+
+    <main class="app-main">
+      <!-- Banner de atualização do app (SW) -->
+      <div class="notice notice-update" id="update-banner" hidden>
+        <div>
+          <strong>Nova versão pronta</strong>
+          <p>Atualize para usar as últimas melhorias.</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-apply-update">Atualizar</button>
+      </div>
+
+      <!-- Banner de primeira abertura: instalar no iPhone antes de cadastrar -->
+      <div class="notice notice-install" id="install-banner" hidden>
+        <div>
+          <strong>Instale antes de começar</strong>
+          <p>No Safari do iPhone, toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>. Faça isso antes de cadastrar dados, porque o que é digitado na aba do navegador pode não aparecer no app instalado.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-dismiss-install">Já instalei</button>
+      </div>
+
+      <!-- Conteúdo das abas -->
+      <section class="tab-panel active" id="panel-calendario" aria-label="Calendário"></section>
+      <section class="tab-panel" id="panel-acerto" aria-label="Acerto"></section>
+      <section class="tab-panel" id="panel-passageiros" aria-label="Passageiros"></section>
+      <section class="tab-panel" id="panel-totais" aria-label="Totais"></section>
+      <section class="tab-panel" id="panel-ajustes" aria-label="Ajustes"></section>
+    </main>
+
+    <!-- Navegação inferior para celular -->
+    <nav class="tab-nav-mobile" aria-label="Menu principal">
+      <button type="button" class="nav-btn active" data-tab="calendario">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <span>Calendário</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="acerto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16l-2.5-1.6L14 20l-2-1.6L10 20l-2.5-1.6L5 20V4z"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="13" y2="13"/></svg>
+        <span>Acerto</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="passageiros">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16.5 14c2.4.3 4.5 2.2 4.5 5"/></svg>
+        <span>Passageiros</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="totais">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="20" x2="19" y2="20"/><rect x="6" y="12" width="3" height="8" rx="1"/><rect x="10.5" y="7" width="3" height="13" rx="1"/><rect x="15" y="4" width="3" height="16" rx="1"/></svg>
+        <span>Totais</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="ajustes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Ajustes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal / Gaveta -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title"></h2>
+        <button type="button" class="modal-close" id="modal-close" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Aviso rápido (toast) -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Input oculto para importar backup JSON -->
+  <input type="file" id="backup-file-input" accept=".json,application/json" hidden>
+
+  <script src="./js/utils.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/calc.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

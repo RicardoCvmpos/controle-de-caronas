@@ -1,0 +1,17 @@
+# Arquivo local de passagem de bastão (nunca subir para o repositório)
+PASSAGEM-DE-BASTAO.md
+
+# Backups exportados pelo app e planilhas CSV
+backup-*.json
+*backup*.json
+*.csv
+
+# Segredos e variáveis locais
+.env
+.env.*
+
+# Arquivos pessoais / sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
