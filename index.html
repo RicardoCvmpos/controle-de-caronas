@@ -5,7 +5,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Controle de Caronas</title>
   <meta name="description" content="Controle simples de caronas diárias, faltas, acertos mensais e pagamentos, direto no aparelho.">
-  <meta name="theme-color" content="#1f6f52">
+  <meta name="theme-color" content="#1f6f52" id="meta-theme-color">
+
+  <script>
+    (function () {
+      var modes = ['claro', 'escuro', 'auto'];
+      var themes = ['verde-branco', 'petroleo-ciano', 'verde-lima', 'preto-amarelo', 'vermelho-preto'];
+      var metaColors = {
+        'verde-branco': { light: '#1f6f52', dark: '#191d1b' },
+        'petroleo-ciano': { light: '#0b5d6c', dark: '#132228' },
+        'verde-lima': { light: '#215426', dark: '#182015' },
+        'preto-amarelo': { light: '#141412', dark: '#1a1a17' },
+        'vermelho-preto': { light: '#a11d28', dark: '#1c1819' }
+      };
+      var mode = 'claro';
+      var theme = 'verde-branco';
+      try {
+        var raw = localStorage.getItem('controle-caronas:aparencia');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && modes.indexOf(parsed.mode) !== -1) mode = parsed.mode;
+          if (parsed && themes.indexOf(parsed.theme) !== -1) theme = parsed.theme;
+        }
+      } catch (_) {}
+      var isDark = mode === 'escuro' ||
+        (mode === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var resolved = isDark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-mode', resolved);
+      var meta = document.getElementById('meta-theme-color');
+      if (meta && metaColors[theme]) {
+        meta.setAttribute('content', metaColors[theme][resolved]);
+      }
+    })();
+  </script>
 
   <!-- PWA / Android / Desktop -->
   <link rel="manifest" href="./manifest.webmanifest">

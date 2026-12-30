@@ -1,5 +1,5 @@
 /* Controle de Caronas - Service Worker offline com atualização segura */
-const CACHE_NAME = 'controle-caronas-v1';
+const CACHE_NAME = 'controle-caronas-v2';
 
 const APP_SHELL = [
   './',
