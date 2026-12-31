@@ -7,6 +7,19 @@
 
   var DATA_KEY = 'controle-caronas:dados';
   var UI_KEY = 'controle-caronas:ui';
+  var APPEARANCE_KEY = 'controle-caronas:aparencia';
+  var APPEARANCE_MODES = ['claro', 'escuro', 'auto'];
+  var APPEARANCE_THEMES = [
+    'verde-branco',
+    'petroleo-ciano',
+    'verde-lima',
+    'preto-amarelo',
+    'vermelho-preto'
+  ];
+  var DEFAULT_APPEARANCE = {
+    mode: 'claro',
+    theme: 'verde-branco'
+  };
   var SCHEMA_VERSION = 1;
 
   function createEmptyData() {
@@ -241,6 +254,36 @@
     }
   }
 
+  function sanitizeAppearance(raw) {
+    var mode = raw && APPEARANCE_MODES.indexOf(raw.mode) !== -1 ? raw.mode : DEFAULT_APPEARANCE.mode;
+    var theme = raw && APPEARANCE_THEMES.indexOf(raw.theme) !== -1 ? raw.theme : DEFAULT_APPEARANCE.theme;
+    return { mode: mode, theme: theme };
+  }
+
+  function loadAppearance() {
+    var ls = getLocalStorage();
+    if (!ls) return sanitizeAppearance(null);
+    try {
+      var raw = ls.getItem(APPEARANCE_KEY);
+      if (!raw) return sanitizeAppearance(null);
+      return sanitizeAppearance(JSON.parse(raw));
+    } catch (_) {
+      return sanitizeAppearance(null);
+    }
+  }
+
+  function saveAppearance(appearance) {
+    var clean = sanitizeAppearance(appearance);
+    var ls = getLocalStorage();
+    if (!ls) return clean;
+    try {
+      ls.setItem(APPEARANCE_KEY, JSON.stringify(clean));
+    } catch (_) {
+      /* ignore */
+    }
+    return clean;
+  }
+
   function buildBackupJSON(data) {
     var nowIso = new Date().toISOString();
     var cloned = migrateData(data);
@@ -347,6 +390,10 @@
   Caronas.storage = {
     DATA_KEY: DATA_KEY,
     UI_KEY: UI_KEY,
+    APPEARANCE_KEY: APPEARANCE_KEY,
+    APPEARANCE_MODES: APPEARANCE_MODES,
+    APPEARANCE_THEMES: APPEARANCE_THEMES,
+    DEFAULT_APPEARANCE: DEFAULT_APPEARANCE,
     SCHEMA_VERSION: SCHEMA_VERSION,
     createEmptyData: createEmptyData,
     migrateData: migrateData,
@@ -355,6 +402,8 @@
     clearAllData: clearAllData,
     loadUIState: loadUIState,
     saveUIState: saveUIState,
+    loadAppearance: loadAppearance,
+    saveAppearance: saveAppearance,
     buildBackupJSON: buildBackupJSON,
     parseBackupJSON: parseBackupJSON,
     buildSettlementCSV: buildSettlementCSV,

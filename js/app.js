@@ -11,18 +11,106 @@
     acerto: 'Acerto mensal',
     passageiros: 'Passageiros e períodos',
     totais: 'Caixa e recebimentos',
-    ajustes: 'Diária, Pix e backup'
+    ajustes: 'Aparência, diária, Pix e backup'
   };
+
+  var MODE_OPTIONS = [
+    { id: 'claro', label: 'Claro' },
+    { id: 'escuro', label: 'Escuro' },
+    { id: 'auto', label: 'Automático' }
+  ];
+
+  var THEME_OPTIONS = [
+    {
+      id: 'verde-branco',
+      label: 'Verde e branco',
+      swatchA: '#1f6f52',
+      swatchB: '#ffffff',
+      metaLight: '#1f6f52',
+      metaDark: '#191d1b'
+    },
+    {
+      id: 'petroleo-ciano',
+      label: 'Azul petróleo e ciano',
+      swatchA: '#0b5d6c',
+      swatchB: '#38cbe0',
+      metaLight: '#0b5d6c',
+      metaDark: '#132228'
+    },
+    {
+      id: 'verde-lima',
+      label: 'Verde escuro e lima',
+      swatchA: '#215426',
+      swatchB: '#a3e635',
+      metaLight: '#215426',
+      metaDark: '#182015'
+    },
+    {
+      id: 'preto-amarelo',
+      label: 'Preto e amarelo',
+      swatchA: '#141412',
+      swatchB: '#f2c200',
+      metaLight: '#141412',
+      metaDark: '#1a1a17'
+    },
+    {
+      id: 'vermelho-preto',
+      label: 'Vermelho e preto',
+      swatchA: '#a11d28',
+      swatchB: '#1a1616',
+      metaLight: '#a11d28',
+      metaDark: '#1c1819'
+    }
+  ];
 
   var state = {
     data: storage.loadData(),
     ui: storage.loadUIState(),
+    appearance: storage.loadAppearance(),
     activeTab: 'calendario',
     selectedMonth: utils.currentMonthISO(),
     selectedYear: utils.currentMonthISO().slice(0, 4),
+    openModalDate: null,
     toastTimer: null,
     waitingWorker: null
   };
+
+  function getThemeMeta(themeId) {
+    for (var i = 0; i < THEME_OPTIONS.length; i++) {
+      if (THEME_OPTIONS[i].id === themeId) return THEME_OPTIONS[i];
+    }
+    return THEME_OPTIONS[0];
+  }
+
+  function resolveMode(mode) {
+    if (mode === 'escuro') return 'dark';
+    if (mode === 'auto') {
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return prefersDark ? 'dark' : 'light';
+    }
+    return 'light';
+  }
+
+  function applyAppearance() {
+    var resolved = resolveMode(state.appearance.mode);
+    var meta = getThemeMeta(state.appearance.theme);
+    document.documentElement.setAttribute('data-theme', meta.id);
+    document.documentElement.setAttribute('data-mode', resolved);
+    var metaEl = document.getElementById('meta-theme-color');
+    if (metaEl) {
+      metaEl.setAttribute('content', resolved === 'dark' ? meta.metaDark : meta.metaLight);
+    }
+  }
+
+  function syncOpenDayHighlight() {
+    var days = document.querySelectorAll('.cal-day.is-modal-open');
+    for (var i = 0; i < days.length; i++) {
+      days[i].classList.remove('is-modal-open');
+    }
+    if (!state.openModalDate) return;
+    var active = document.querySelector('.cal-day[data-date="' + state.openModalDate + '"]');
+    if (active) active.classList.add('is-modal-open');
+  }
 
   /* Auxiliares de interface */
   function isStandaloneMode() {
@@ -61,6 +149,10 @@
     var backdrop = document.getElementById('modal-backdrop');
     backdrop.hidden = true;
     document.getElementById('modal-body').innerHTML = '';
+    if (state.openModalDate) {
+      state.openModalDate = null;
+      syncOpenDayHighlight();
+    }
   }
 
   function shouldRemindBackup() {
@@ -212,6 +304,7 @@
       if (d.isDayOff && !d.isWeekend) cls.push('is-dayoff');
       if (d.isFuture) cls.push('is-future');
       if (d.isToday) cls.push('is-today');
+      if (state.openModalDate === d.dateStr) cls.push('is-modal-open');
 
       var content = '<span class="cal-day-num">' + d.dayNum + '</span>';
 
@@ -291,6 +384,8 @@
   }
 
   function openDayModal(dateStr) {
+    state.openModalDate = dateStr;
+    syncOpenDayHighlight();
     var today = utils.todayISO();
     var info = calc.getDayInfo(state.data, dateStr);
     var wdLabel = utils.WEEKDAY_SHORT[utils.getWeekday(dateStr)];
@@ -1220,6 +1315,33 @@
 
     var html = '';
 
+    /* Aparência */
+    html += '<div class="card">' +
+      '<h3 class="card-title" style="margin-bottom:6px">Aparência</h3>' +
+      '<p class="hint-small" style="margin:0 0 12px">Escolha o modo e a paleta de cores do app. Essa preferência fica salva só neste aparelho, separada dos seus dados.</p>' +
+      '<span class="appearance-label">Modo</span>' +
+      '<div class="segmented-control" role="radiogroup" aria-label="Modo de exibição">';
+    MODE_OPTIONS.forEach(function (opt) {
+      var active = state.appearance.mode === opt.id;
+      html += '<button type="button" class="segment-btn' + (active ? ' active' : '') + '" role="radio" aria-checked="' + (active ? 'true' : 'false') + '" data-action="set-mode" data-mode="' + opt.id + '">' +
+        utils.escapeHtml(opt.label) +
+        '</button>';
+    });
+    html += '</div>' +
+      '<span class="appearance-label">Paleta de cores</span>' +
+      '<div class="theme-grid" role="radiogroup" aria-label="Paleta de cores">';
+    THEME_OPTIONS.forEach(function (opt) {
+      var active = state.appearance.theme === opt.id;
+      html += '<button type="button" class="theme-option' + (active ? ' active' : '') + '" role="radio" aria-checked="' + (active ? 'true' : 'false') + '" data-action="set-theme" data-theme="' + opt.id + '">' +
+        '<span class="theme-swatch" aria-hidden="true">' +
+        '<span style="background:' + opt.swatchA + '"></span>' +
+        '<span style="background:' + opt.swatchB + '"></span>' +
+        '</span>' +
+        '<span class="theme-option-name">' + utils.escapeHtml(opt.label) + '</span>' +
+        '</button>';
+    });
+    html += '</div></div>';
+
     /* Diária */
     html += '<div class="card">' +
       '<h3 class="card-title" style="margin-bottom:6px">Valor da diária</h3>' +
@@ -1286,6 +1408,33 @@
       '</div>';
 
     panel.innerHTML = html;
+
+    /* Seletores de aparência */
+    var modeBtns = panel.querySelectorAll('[data-action="set-mode"]');
+    for (var mb = 0; mb < modeBtns.length; mb++) {
+      modeBtns[mb].addEventListener('click', function (ev) {
+        var nextMode = ev.currentTarget.getAttribute('data-mode');
+        state.appearance = storage.saveAppearance({
+          mode: nextMode,
+          theme: state.appearance.theme
+        });
+        applyAppearance();
+        renderSettingsTab();
+      });
+    }
+
+    var themeBtns = panel.querySelectorAll('[data-action="set-theme"]');
+    for (var tb = 0; tb < themeBtns.length; tb++) {
+      themeBtns[tb].addEventListener('click', function (ev) {
+        var nextTheme = ev.currentTarget.getAttribute('data-theme');
+        state.appearance = storage.saveAppearance({
+          mode: state.appearance.mode,
+          theme: nextTheme
+        });
+        applyAppearance();
+        renderSettingsTab();
+      });
+    }
 
     /* Form diária */
     panel.querySelector('#rate-form').addEventListener('submit', function (ev) {
@@ -1449,6 +1598,22 @@
 
   /* Inicialização */
   function init() {
+    applyAppearance();
+
+    if (window.matchMedia) {
+      var darkMQ = window.matchMedia('(prefers-color-scheme: dark)');
+      var onSystemChange = function () {
+        if (state.appearance.mode === 'auto') {
+          applyAppearance();
+        }
+      };
+      if (typeof darkMQ.addEventListener === 'function') {
+        darkMQ.addEventListener('change', onSystemChange);
+      } else if (typeof darkMQ.addListener === 'function') {
+        darkMQ.addListener(onSystemChange);
+      }
+    }
+
     var navBtns = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < navBtns.length; i++) {
       navBtns[i].addEventListener('click', function (ev) {
